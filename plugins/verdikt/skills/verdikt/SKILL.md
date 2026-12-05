@@ -20,10 +20,11 @@ Verdikt runs on **Base mainnet**. Verdicts are written and refunds paid there, i
 | Chain | Base, chain id `8453` (CAIP-2 `eip155:8453`) |
 | Public RPC | `https://mainnet.base.org` |
 | Explorer | `https://basescan.org` |
-| `VerdiktRegistry` (services, SLA hashes and CIDs, verdicts) | `0xe182626142e63ef440421cb0c5e4debeef76e4af` |
-| `VerdiktVault` (refunds owed and claimed) | `0x2416d54590d3bf00d9f01c7f2daa4dcc35322866` |
+| `VerdiktRegistry` (services, SLA hashes and CIDs, verdicts) | `0xda3fa43dbac79cbcb7ffa78bcb870e39e98b469c` |
+| `VerdiktVault` (refunds owed and claimed) | `0x186facdd59f9e1729656370261d13ff5f197ad88` |
 | USDC (bonds and refunds) | `0x833589fcd6edb6e08f4c7c32d4f71b54bda02913` |
-| Fixed refund cap per call (`FIXED_REFUND`) | 1 USDC (`1000000`) |
+| Deploy / indexer start block | `57300801` |
+| Refund cap per call (`REFUND_THRESHOLD`) | 1 USDC (`1000000`) |
 
 Calls themselves are paid on whichever network a service's 402 offers: Base, Solana or Tempo.
 
@@ -77,7 +78,7 @@ A 4xx is not judged when the SLA cannot be read, and a 402 is never judged: the 
 
 ### Refund rule
 
-A FAIL or DOWN is refunded **only** for calls paid in USDC or USDC.e, in USDC on Base, **to the key that paid**. The refund is the smallest of three amounts: the registry's fixed refund (`FIXED_REFUND`, 1 USDC by default; read it with `cast call 0xe182626142e63ef440421cb0c5e4debeef76e4af "FIXED_REFUND()(uint256)" --rpc-url https://mainnet.base.org`), what you paid, and what is left of the provider's bond. A call that cost more than the fixed refund is only partly refunded. A call paid any other way is still judged and scored, and refunded nothing. The `llms.txt` line `(refundable)` / `(not refundable)` says which payment options qualify.
+A FAIL or DOWN is refunded **only** for calls paid in USDC or USDC.e, in USDC on Base, **to the key that paid**. The refund is the smallest of three amounts: the registry's refund threshold (`REFUND_THRESHOLD`, 1 USDC by default; read it with `cast call 0xda3fa43dbac79cbcb7ffa78bcb870e39e98b469c "REFUND_THRESHOLD()(uint256)" --rpc-url https://mainnet.base.org`), what you paid, and what is left of the provider's bond. A call that cost more than the threshold is only partly refunded. A call paid any other way is still judged and scored, and refunded nothing. The `llms.txt` line `(refundable)` / `(not refundable)` says which payment options qualify.
 
 ## Flow B: call a service
 
@@ -162,7 +163,7 @@ Refunds are booked in the `VerdiktVault` on Base (address in the Deployment sect
 node scripts/claim-refund.mjs --network <CAIP-2 you paid on> --payer <your address or Solana public key>
 ```
 
-Or directly: `cast call 0x2416d54590d3bf00d9f01c7f2daa4dcc35322866 "getOwed(bytes32,bytes32)(uint256)" <payerChain> <payer> --rpc-url https://mainnet.base.org`, in USDC minor units (6 decimals).
+Or directly: `cast call 0x186facdd59f9e1729656370261d13ff5f197ad88 "getOwed(bytes32,bytes32)(uint256)" <payerChain> <payer> --rpc-url https://mainnet.base.org`, in USDC minor units (6 decimals).
 
 ### Claiming (only with the user's confirmation)
 
@@ -188,7 +189,7 @@ A provider with an existing x402 or MPP paid API can put it behind Verdikt:
    - The draft ends with the routes **not covered**: those left out, and those that could not be drafted (with the reason). Show this list to the user; if a route they want covered failed, re-run, since drafting is retried from scratch.
    - `--one-shot` asks for the older single draft (`POST …/discovery/sla`), which covers only about six routes the model picks and doesn't name the rest; avoid it for anything larger.
 2. **Review every clause, and the list of routes not covered, with the user,** and confirm the draft once as a whole. Nothing is sent until it is. Each clause is a promise the bond is docked for, with no appeal.
-3. Register, with a bond: `PROVIDER_PRIVATE_KEY=… node scripts/register-service.mjs <base URL> --bond <USDC>` (the SLA is pinned on IPFS through `POST https://verdikt.bond/discovery/sla/pin`, then one USDC approve on the vault and one `register` of the SLA's hash and CID on the registry; that key owns the service), or the web wizard at <https://verdikt.bond/provider> with the provider's own wallet. The bond is any amount, real USDC: only a bond refunds a FAIL, and each refund is capped at `FIXED_REFUND` (1 USDC). Without one the service is still judged and scored, but refunds nothing.
+3. Register, with a bond: `PROVIDER_PRIVATE_KEY=… node scripts/register-service.mjs <base URL> --bond <USDC>` (the SLA is pinned on IPFS through `POST https://verdikt.bond/discovery/sla/pin`, then one USDC approve on the vault and one `register` of the SLA's hash and CID on the registry; that key owns the service), or the web wizard at <https://verdikt.bond/provider> with the provider's own wallet. The bond is any amount, real USDC: only a bond refunds a FAIL, and each refund is capped at `REFUND_THRESHOLD` (1 USDC). Without one the service is still judged and scored, but refunds nothing.
    A slug is 2 to 63 characters (lowercase letters, digits, hyphens) and some names are reserved for Verdikt's own hostnames (`api`, `www`, `app`, `docs`, `mcp`, `verdikt` and similar); the registry refuses them for everyone.
    - **The slug's price.** A slug of 6 or more characters registers for gas alone, and discovery proposes one. A shorter slug costs a one-time fee in USDC, sent to Verdikt's treasury: 1000 for 2 characters, 350 for 3, 100 for 4, 10 for 5 (`slugFee(length)` on the registry). It is never refunded, deactivation included, is no part of the bond, and buys no refund coverage and no protection for the name. The script prints it and sends nothing without `--accept-fee`, approving the fee and the bond together; tell the user the price and get their go-ahead before passing it.
 4. Share `https://<slug>.verdikt.bond`: calls through it are judged, calls straight to the provider are not.

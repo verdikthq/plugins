@@ -74,8 +74,32 @@ describe('verdikt plugin', () => {
 
   it('states the same deployment the scripts use', async () => {
     const { DEPLOYMENT } = await import('./skills/verdikt/scripts/deployment.js');
-    for (const value of [DEPLOYMENT.registry, DEPLOYMENT.vault, DEPLOYMENT.usdc, DEPLOYMENT.rpcUrl, String(DEPLOYMENT.chainId)]) {
+    for (const value of [
+      DEPLOYMENT.registry,
+      DEPLOYMENT.vault,
+      DEPLOYMENT.usdc,
+      DEPLOYMENT.rpcUrl,
+      String(DEPLOYMENT.chainId),
+      String(DEPLOYMENT.deployBlock),
+      DEPLOYMENT.refundThreshold
+    ]) {
       expect(skill, value).toContain(value);
+    }
+    expect(skill).toContain('REFUND_THRESHOLD');
+    expect(skill).not.toContain('FIXED_REFUND');
+  });
+
+  // Superseded by verdikthq/core deployments/base-mainnet.json; keep this list
+  // current when core redeploys so a stale address cannot sneak back in.
+  it('does not point at a superseded Base deployment', async () => {
+    const { DEPLOYMENT } = await import('./skills/verdikt/scripts/deployment.js');
+    const superseded = [
+      '0xe182626142e63ef440421cb0c5e4debeef76e4af',
+      '0x2416d54590d3bf00d9f01c7f2daa4dcc35322866'
+    ];
+    const corpus = `${skill}\n${DEPLOYMENT.registry}\n${DEPLOYMENT.vault}`.toLowerCase();
+    for (const address of superseded) {
+      expect(corpus, address).not.toContain(address.toLowerCase());
     }
   });
 
